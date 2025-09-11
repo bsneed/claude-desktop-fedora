@@ -521,7 +521,7 @@ if rpmbuild -bb \
     
     if [ -f "$RPM_FILE" ]; then
         echo "✓ RPM package built successfully at: $RPM_FILE"
-        RELATIVE_RPM_PATH=build/$(realpath --relative-to="$(pwd)" "$RPM_FILE")
+        RELATIVE_RPM_PATH=$(realpath --relative-to="$(pwd)" "$RPM_FILE")
         echo ""
         echo "🎉 Done! Installation steps:"
         echo "1. Install the RPM: sudo dnf install $RELATIVE_RPM_PATH"
