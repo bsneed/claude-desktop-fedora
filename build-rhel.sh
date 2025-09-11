@@ -16,7 +16,7 @@ is_rhel_based() {
         echo "Release: $(cat /etc/redhat-release)"
         return 0
     fi
-    # Not a Fedora-based system
+    # Not a RHEL-based system
     return 1
 }
 
@@ -377,9 +377,9 @@ StartupWMClass=Claude
 EOF
 
 # Create launcher script with Wayland flags and logging
-cat > "$INSTALL_DIR/bin/claude-desktop" << EOF
+cat > "$INSTALL_DIR/bin/claude-desktop" << 'EOF'
 #!/bin/bash
-LOG_FILE="\$HOME/claude-desktop-launcher.log"
+LOG_FILE="$HOME/claude-desktop-launcher.log"
 
 # Set environment variables for better compatibility
 export GDK_BACKEND=x11
@@ -402,20 +402,20 @@ if ! command -v electron &> /dev/null; then
 fi
 
 # Launch with window management flags
-\$ELECTRON_CMD /usr/lib64/claude-desktop/app.asar \\
-    --ozone-platform-hint=auto \\
-    --enable-logging=file \\
-    --log-file=\$LOG_FILE \\
-    --log-level=INFO \\
-    --disable-gpu-sandbox \\
-    --no-sandbox \\
-    --disable-web-security \\
-    --allow-running-insecure-content \\
-    --disable-features=VizDisplayCompositor \\
-    --force-device-scale-factor=1 \\
-    --enable-features=UseOzonePlatform \\
-    --ozone-platform=x11 \\
-    "\$@"
+$ELECTRON_CMD /usr/lib64/claude-desktop/app.asar \
+    --ozone-platform-hint=auto \
+    --enable-logging=file \
+    --log-file=$LOG_FILE \
+    --log-level=INFO \
+    --disable-gpu-sandbox \
+    --no-sandbox \
+    --disable-web-security \
+    --allow-running-insecure-content \
+    --disable-features=VizDisplayCompositor \
+    --force-device-scale-factor=1 \
+    --enable-features=UseOzonePlatform \
+    --ozone-platform=x11 \
+    "$@"
 EOF
 chmod +x "$INSTALL_DIR/bin/claude-desktop"
 
@@ -428,7 +428,7 @@ Summary:        Claude Desktop for Linux
 License:        Proprietary
 URL:            https://www.anthropic.com
 BuildArch:      ${ARCHITECTURE}
-Requires:       nodejs >= 12.0.0, npm, p7zip
+Requires:       nodejs >= 12.0.0, npm
 
 %description
 Claude is an AI assistant from Anthropic.
@@ -464,6 +464,7 @@ fi
 # Set correct permissions for chrome-sandbox
 echo "Setting chrome-sandbox permissions..."
 SANDBOX_PATH=""
+
 # Check for sandbox in locally packaged electron first
 if [ -f "/usr/lib64/claude-desktop/app.asar.unpacked/node_modules/electron/dist/chrome-sandbox" ]; then
     SANDBOX_PATH="/usr/lib64/claude-desktop/app.asar.unpacked/node_modules/electron/dist/chrome-sandbox"
@@ -520,7 +521,7 @@ if rpmbuild -bb \
     
     if [ -f "$RPM_FILE" ]; then
         echo "✓ RPM package built successfully at: $RPM_FILE"
-        RELATIVE_RPM_PATH=$(realpath --relative-to="$(pwd)" "$RPM_FILE")
+        RELATIVE_RPM_PATH=build/$(realpath --relative-to="$(pwd)" "$RPM_FILE")
         echo ""
         echo "🎉 Done! Installation steps:"
         echo "1. Install the RPM: sudo dnf install $RELATIVE_RPM_PATH"
