@@ -50,8 +50,8 @@ cd /tmp
 wget https://github.com/electron/electron/releases/download/v37.0.0/electron-v37.0.0-linux-x64.zip
 
 # Extract into /opt
-sudo unzip electron-v37.0.0-linux-x64.zip -d /opt
-sudo mv /opt/electron-v37.0.0-linux-x64 /opt/electron
+sudo rm /opt/electron
+sudo unzip electron-v37.0.0-linux-x64.zip -d /opt/electron
 sudo chmod +x /opt/electron/electron
 
 # Fix the Claude Desktop Script The default script will try to use your system Electron. Replace it with one that uses the standalone version:

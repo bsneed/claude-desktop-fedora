@@ -150,8 +150,7 @@ fi
 
 PACKAGE_NAME="claude-desktop"
 ARCHITECTURE=$(uname -m)
-# For RHEL/CentOS, use generic .el suffix for better compatibility
-DISTRIBUTION=".el"
+DISTRIBUTION=$(rpm --eval %{?dist})
 MAINTAINER="Claude Desktop Linux Maintainers"
 DESCRIPTION="Claude Desktop for Linux"
 
@@ -377,45 +376,10 @@ StartupWMClass=Claude
 EOF
 
 # Create launcher script with Wayland flags and logging
-cat > "$INSTALL_DIR/bin/claude-desktop" << 'EOF'
+cat > "$INSTALL_DIR/bin/claude-desktop" << EOF
 #!/bin/bash
-LOG_FILE="$HOME/claude-desktop-launcher.log"
-
-# Set environment variables for better compatibility
-export GDK_BACKEND=x11
-export GTK_USE_PORTAL=0
-export ELECTRON_DISABLE_SECURITY_WARNINGS=true
-
-# Fix window size and enable resizing
-export ELECTRON_ENABLE_LOGGING=1
-export ELECTRON_LOG_ASAR_READS=1
-
-# Use system electron or fallback to standalone
-ELECTRON_CMD="electron"
-if ! command -v electron &> /dev/null; then
-    if [ -f "/opt/electron/electron" ]; then
-        ELECTRON_CMD="/opt/electron/electron"
-    else
-        echo "Error: Electron not found. Please install electron or standalone version."
-        exit 1
-    fi
-fi
-
-# Launch with window management flags
-$ELECTRON_CMD /usr/lib64/claude-desktop/app.asar \
-    --ozone-platform-hint=auto \
-    --enable-logging=file \
-    --log-file=$LOG_FILE \
-    --log-level=INFO \
-    --disable-gpu-sandbox \
-    --no-sandbox \
-    --disable-web-security \
-    --allow-running-insecure-content \
-    --disable-features=VizDisplayCompositor \
-    --force-device-scale-factor=1 \
-    --enable-features=UseOzonePlatform \
-    --ozone-platform=x11 \
-    "$@"
+LOG_FILE="\$HOME/claude-desktop-launcher.log"
+electron /usr/lib64/claude-desktop/app.asar --ozone-platform-hint=auto --enable-logging=file --log-file=\$LOG_FILE --log-level=INFO "\$@"
 EOF
 chmod +x "$INSTALL_DIR/bin/claude-desktop"
 
@@ -453,32 +417,32 @@ cp -r ${INSTALL_DIR}/share/icons/* %{buildroot}/usr/share/icons/
 %{_datadir}/icons/hicolor/*/apps/claude-desktop.png
 
 %post
-# Update icon caches (with error handling for RHEL/CentOS)
-if command -v gtk-update-icon-cache &> /dev/null; then
-    gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor 2>/dev/null || :
-fi
-if command -v update-desktop-database &> /dev/null; then
-    update-desktop-database %{_datadir}/applications 2>/dev/null || :
-fi
+# Update icon caches
+gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor || :
+# Force icon theme cache rebuild
+touch -h %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+update-desktop-database %{_datadir}/applications || :
 
 # Set correct permissions for chrome-sandbox
 echo "Setting chrome-sandbox permissions..."
 SANDBOX_PATH=""
-
-# Check for sandbox in various locations
+# Check for sandbox in locally packaged electron first
 if [ -f "/usr/lib64/claude-desktop/app.asar.unpacked/node_modules/electron/dist/chrome-sandbox" ]; then
     SANDBOX_PATH="/usr/lib64/claude-desktop/app.asar.unpacked/node_modules/electron/dist/chrome-sandbox"
-elif [ -n "\$SUDO_USER" ]; then
-    if su - "\$SUDO_USER" -c "command -v electron >/dev/null 2>&1"; then
-        ELECTRON_PATH=\$(su - "\$SUDO_USER" -c "command -v electron")
+elif [ -n "$SUDO_USER" ]; then
+    # Running via sudo: try to get electron from the invoking user's environment
+    if su - "$SUDO_USER" -c "command -v electron >/dev/null 2>&1"; then
+        ELECTRON_PATH=$(su - "$SUDO_USER" -c "command -v electron")
+
         POTENTIAL_SANDBOX="\$(dirname "\$(dirname "\$ELECTRON_PATH")")/lib/node_modules/electron/dist/chrome-sandbox"
         if [ -f "\$POTENTIAL_SANDBOX" ]; then
             SANDBOX_PATH="\$POTENTIAL_SANDBOX"
         fi
     fi
 else
+    # Running directly as root (no SUDO_USER); attempt to find electron in root's PATH
     if command -v electron >/dev/null 2>&1; then
-        ELECTRON_PATH=\$(command -v electron)
+        ELECTRON_PATH=$(command -v electron)
         POTENTIAL_SANDBOX="\$(dirname "\$(dirname "\$ELECTRON_PATH")")/lib/node_modules/electron/dist/chrome-sandbox"
         if [ -f "\$POTENTIAL_SANDBOX" ]; then
             SANDBOX_PATH="\$POTENTIAL_SANDBOX"
@@ -497,7 +461,7 @@ fi
 
 %changelog
 * $(date '+%a %b %d %Y') ${MAINTAINER} ${VERSION}-1
-- Initial package for RHEL/CentOS
+- Initial package
 EOF
 
 # Build RPM package
@@ -505,26 +469,19 @@ echo "📦 Building RPM package..."
 mkdir -p "${WORK_DIR}"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
 # Create the correct output directory structure
-mkdir -p "${WORK_DIR}/electron-app/${ARCHITECTURE}"
+RPM_RELATIVE_PATH=build/electron-app/${ARCHITECTURE}/claude-desktop-*.rpm
+RPM_ABSOLUTE_PATH="${pwd}/${RPM_RELATIVE_PATH}"
 
 if rpmbuild -bb \
     --define "_topdir ${WORK_DIR}" \
-    --define "_rpmdir ${WORK_DIR}/electron-app" \
+    --define "_rpmdir $(pwd)" \
     "${WORK_DIR}/claude-desktop.spec"; then
     
-    echo "✓ RPM package built successfully"
+    echo "✓ RPM package built successfully at: $RPM_ABSOLUTE_PATH"
     echo ""
-    echo "🎉 Done! Installation steps:"
-    echo "1. Install the RPM: sudo dnf install build/electron-app/${ARCHITECTURE}/claude-desktop-*.rpm"
+    echo "🎉 Done!"
+    echo "1. Install the RPM with: sudo dnf install $RPM_RELATIVE_PATH"
     echo "2. Launch with: claude-desktop"
-    echo ""
-    echo "Note: If you experience GTK conflicts or window sizing issues,"
-    echo "install standalone Electron (the launcher will detect it automatically):"
-    echo "   cd /tmp"
-    echo "   wget https://github.com/electron/electron/releases/download/v37.0.0/electron-v37.0.0-linux-x64.zip"
-    echo "   sudo unzip electron-v37.0.0-linux-x64.zip -d /opt"
-    echo "   sudo mv /opt/electron-v37.0.0-linux-x64 /opt/electron"
-    echo "   sudo chmod +x /opt/electron/electron"
 else
     echo "❌ Failed to build RPM package"
     exit 1
