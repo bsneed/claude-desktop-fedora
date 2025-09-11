@@ -465,24 +465,20 @@ fi
 echo "Setting chrome-sandbox permissions..."
 SANDBOX_PATH=""
 
-# Check for sandbox in locally packaged electron first
+# Check for sandbox in various locations
 if [ -f "/usr/lib64/claude-desktop/app.asar.unpacked/node_modules/electron/dist/chrome-sandbox" ]; then
     SANDBOX_PATH="/usr/lib64/claude-desktop/app.asar.unpacked/node_modules/electron/dist/chrome-sandbox"
-
-elif [ -n "$SUDO_USER" ]; then
-    # Running via sudo: try to get electron from the invoking user's environment
-    if su - "$SUDO_USER" -c "command -v electron >/dev/null 2>&1"; then
-        ELECTRON_PATH=$(su - "$SUDO_USER" -c "command -v electron")
-
+elif [ -n "\$SUDO_USER" ]; then
+    if su - "\$SUDO_USER" -c "command -v electron >/dev/null 2>&1"; then
+        ELECTRON_PATH=\$(su - "\$SUDO_USER" -c "command -v electron")
         POTENTIAL_SANDBOX="\$(dirname "\$(dirname "\$ELECTRON_PATH")")/lib/node_modules/electron/dist/chrome-sandbox"
         if [ -f "\$POTENTIAL_SANDBOX" ]; then
             SANDBOX_PATH="\$POTENTIAL_SANDBOX"
         fi
     fi
 else
-    # Running directly as root (no SUDO_USER); attempt to find electron in root's PATH
     if command -v electron >/dev/null 2>&1; then
-        ELECTRON_PATH=$(command -v electron)
+        ELECTRON_PATH=\$(command -v electron)
         POTENTIAL_SANDBOX="\$(dirname "\$(dirname "\$ELECTRON_PATH")")/lib/node_modules/electron/dist/chrome-sandbox"
         if [ -f "\$POTENTIAL_SANDBOX" ]; then
             SANDBOX_PATH="\$POTENTIAL_SANDBOX"
@@ -516,31 +512,19 @@ if rpmbuild -bb \
     --define "_rpmdir ${WORK_DIR}/electron-app" \
     "${WORK_DIR}/claude-desktop.spec"; then
     
-    # Find the actual RPM file that was created (rpmbuild adds %{?dist} automatically)
-    RPM_FILE=$(find "${WORK_DIR}/electron-app/${ARCHITECTURE}" -name "claude-desktop-${VERSION}-*.rpm" | head -1)
-    
-    if [ -f "$RPM_FILE" ]; then
-        echo "✓ RPM package built successfully at: $RPM_FILE"
-        RELATIVE_RPM_PATH=$(realpath --relative-to="$(pwd)" "$RPM_FILE")
-        echo ""
-        echo "🎉 Done! Installation steps:"
-        echo "1. Install the RPM: sudo dnf install $RELATIVE_RPM_PATH"
-        echo ""
-        echo "2. Launch with: claude-desktop"
-        echo ""
-        echo "Note: If you experience GTK conflicts or window sizing issues,"
-        echo "install standalone Electron (the launcher will detect it automatically):"
-        echo "   cd /tmp"
-        echo "   wget https://github.com/electron/electron/releases/download/v37.0.0/electron-v37.0.0-linux-x64.zip"
-        echo "   sudo unzip electron-v37.0.0-linux-x64.zip -d /opt"
-        echo "   sudo mv /opt/electron-v37.0.0-linux-x64 /opt/electron"
-        echo "   sudo chmod +x /opt/electron/electron"
-    else
-        echo "❌ No RPM file found in expected location"
-        echo "Searching for created RPM files..."
-        find "$WORK_DIR" -name "*.rpm" -type f
-        exit 1
-    fi
+    echo "✓ RPM package built successfully"
+    echo ""
+    echo "🎉 Done! Installation steps:"
+    echo "1. Install the RPM: sudo dnf install build/electron-app/${ARCHITECTURE}/claude-desktop-*.rpm"
+    echo "2. Launch with: claude-desktop"
+    echo ""
+    echo "Note: If you experience GTK conflicts or window sizing issues,"
+    echo "install standalone Electron (the launcher will detect it automatically):"
+    echo "   cd /tmp"
+    echo "   wget https://github.com/electron/electron/releases/download/v37.0.0/electron-v37.0.0-linux-x64.zip"
+    echo "   sudo unzip electron-v37.0.0-linux-x64.zip -d /opt"
+    echo "   sudo mv /opt/electron-v37.0.0-linux-x64 /opt/electron"
+    echo "   sudo chmod +x /opt/electron/electron"
 else
     echo "❌ Failed to build RPM package"
     exit 1
