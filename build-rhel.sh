@@ -252,8 +252,10 @@ cd electron-app
 npx asar extract app.asar app.asar.contents || { echo "asar extract failed"; exit 1; }
 
 echo "Attempting to set frame:true and remove titleBarStyle/titleBarOverlay in index.js..."
-
-sed -i 's/height:e\.height,titleBarStyle:"default",titleBarOverlay:[^,]\+,/height:e.height,frame:true,/g' app.asar.contents/.vite/build/index.js || echo "Warning: sed command failed to modify index.js"
+sed -i 's/frame:!1/frame:true/g' app.asar.contents/.vite/build/index.js
+sed -i 's/titleBarStyle:"[^"]*"/titleBarStyle:"default"/g' app.asar.contents/.vite/build/index.js
+sed -i 's/titleBarOverlay:{[^}]*}//g' app.asar.contents/.vite/build/index.js
+echo "✓ Window decorations fixed"
 
 # Replace native module with stub implementation
 echo "Creating stub native module..."
@@ -378,8 +380,10 @@ EOF
 # Create launcher script with Wayland flags and logging
 cat > "$INSTALL_DIR/bin/claude-desktop" << EOF
 #!/bin/bash
+export ELECTRON_IS_DEV=0
 LOG_FILE="\$HOME/claude-desktop-launcher.log"
-electron /usr/lib64/claude-desktop/app.asar --ozone-platform-hint=auto --enable-logging=file --log-file=\$LOG_FILE --log-level=INFO "\$@"
+cd /usr/lib64/claude-desktop
+exec electron ./app.asar --ozone-platform-hint=auto --enable-logging=file --log-file=\$LOG_FILE --log-level=INFO --no-sandbox "\$@"
 EOF
 chmod +x "$INSTALL_DIR/bin/claude-desktop"
 
