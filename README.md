@@ -96,6 +96,70 @@ For Debian users, please refer to [Aaddrick's claude-desktop-debian](https://git
 
 For NixOS users, please refer to [k3d3's claude-desktop-linux-flake](https://github.com/k3d3/claude-desktop-linux-flake) repository. Their implementation is specifically designed for NixOS and provides the original Nix flake that inspired this project.
 
+## 4. Ubuntu Installation
+
+For Ubuntu-based distributions (22.04+), you can build and install Claude Desktop using this method:
+
+```bash
+# Install required dependencies
+sudo apt update && sudo apt install -y \
+  nodejs npm \
+  dpkg-dev fakeroot lintian checkinstall unzip wget
+
+# Clone this repository
+git clone https://github.com/bsneed/claude-desktop-fedora.git
+cd claude-desktop-fedora
+
+# Build the Debian package
+sudo ./build-deb.sh
+
+# Check what file was actually created
+ls build/electron-app/$(uname -m)/
+
+# Install using the correct filename (your version may differ)
+sudo dpkg -i build/electron-app/$(uname -m)/claude-desktop-*.deb
+
+# Download standalone Electron (recommended)
+cd /tmp
+wget https://github.com/electron/electron/releases/download/v37.0.0/electron-v37.0.0-linux-x64.zip
+
+# Extract Electron into /opt
+sudo unzip electron-v37.0.0-linux-x64.zip -d /opt
+sudo mv /opt/electron-v37.0.0-linux-x64 /opt/electron
+sudo chmod +x /opt/electron/electron
+
+# Fix the Claude Desktop launch script
+
+# Backup the original script
+sudo cp /usr/bin/claude-desktop /usr/bin/claude-desktop.backup
+
+# Create a new script that uses the standalone Electron
+sudo tee /usr/bin/claude-desktop << 'EOF'
+#!/usr/bin/bash
+LOG_FILE="$HOME/claude-desktop-launcher.log"
+
+# Set environment to avoid GTK conflicts
+export GDK_BACKEND=x11
+export GTK_USE_PORTAL=0
+export ELECTRON_DISABLE_SECURITY_WARNINGS=true
+
+# Use the standalone Electron installation
+/opt/electron/electron /usr/lib/claude-desktop/app.asar \
+  --ozone-platform-hint=auto \
+  --enable-logging=file \
+  --log-file=$LOG_FILE \
+  --log-level=INFO \
+  --disable-gpu-sandbox \
+  --no-sandbox "$@"
+EOF
+
+# Make the new script executable
+sudo chmod +x /usr/bin/claude-desktop
+
+# Launch Claude Desktop
+claude-desktop
+```
+
 # How it works
 
 Claude Desktop is an Electron application packaged as a Windows executable. Our build script performs several key operations to make it work on Linux:
@@ -162,4 +226,5 @@ The Claude Desktop application, not included in this repository, is likely cover
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any
 additional terms or conditions.
+
 # claude-desktop-fedora
